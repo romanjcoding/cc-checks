@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cc-checks"
+dynamic = ["version"]
+description = "Checks that compare Chameleon bare metal hardware with its reference record"
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.8"
+# No dependencies on purpose: the checks run on freshly booted instances.
+dependencies = []
+
+[project.urls]
+Source = "https://github.com/ChameleonCloud/cc-checks"
+
+[project.scripts]
+cc-checks = "cc_checks.cli:main"
+
+[tool.setuptools]
+packages = ["cc_checks"]
+
+[tool.setuptools.dynamic]
+version = { attr = "cc_checks.__version__" }
