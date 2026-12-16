@@ -21,6 +21,15 @@ def read(path):
         return None
 
 
+def read_bytes(path, size):
+    """The first size bytes of a file, or None if it cannot be read."""
+    try:
+        with open(ROOT + path, "rb") as handle:
+            return handle.read(size)
+    except OSError:
+        return None
+
+
 def listdir(path):
     """Sorted entries of a folder, or [] if it cannot be listed."""
     try:

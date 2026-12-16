@@ -3,8 +3,9 @@
 The reference API (https://api.chameleoncloud.org by default) serves the
 reference-repository's node files, plus "links" and "version" fields:
 
-    GET /sites                                    -> {"items": [{"uid", "name", "site_class"}, ...]}
     GET /sites/{site}/clusters/chameleon/nodes/{node}
+    GET /sites    -> {"items": [{"uid", "name", "site_class"}, ...]}, used only
+                     when neither --site nor vendordata names the site
 
 Docs: https://chameleoncloud.readthedocs.io/en/latest/technical/discovery/rest_api.html
 """
@@ -83,15 +84,6 @@ def clean_record(document):
     return {key: value for key, value in document.items() if key not in API_ONLY_FIELDS}
 
 
-def site_order(sites, vendordata):
-    """Site uids to try: the one vendordata names first, and never CHI@Edge (no clusters)."""
-    hint_uid = vendordata.get("site")
-    hint_name = vendordata.get("region")
-    candidates = [s for s in sites if s.get("site_class") != "edge"]
-    first = [s["uid"] for s in candidates if s["uid"] == hint_uid or (hint_name and s.get("name") == hint_name)]
-    return first + [s["uid"] for s in candidates if s["uid"] not in first]
-
-
 def find_record(api_url, node, sites):
     """Return (record, url) for the first site that has this node."""
     for site in sites:
@@ -111,8 +103,8 @@ def load_reference(reference=None, node=None, site=None, api_url=DEFAULT_API_URL
     """Return (record, where it came from).
 
     reference: a file or URL holding the record, instead of looking it up.
-    node, site: override what vendordata says; without --site, every site the
-    API lists is tried, starting with the one vendordata names.
+    node, site: override what vendordata says. With a site from either, that
+    is the one request made; with none, every site the API lists is tried.
     """
     if reference:
         try:
@@ -129,5 +121,8 @@ def load_reference(reference=None, node=None, site=None, api_url=DEFAULT_API_URL
         raise CheckError(
             "no node id in vendordata. This is expected on a virtual machine (KVM) "
             "or off Chameleon. Pass --node UUID, or --reference FILE.")
-    sites = [site] if site else site_order(api_sites(api_url), vendordata)
-    return find_record(api_url, node, sites)
+    site = site or vendordata.get("site")
+    if site:
+        return find_record(api_url, node, [site])
+    # CHI@Edge has no clusters, so no node records.
+    return find_record(api_url, node, [s["uid"] for s in api_sites(api_url) if s.get("site_class") != "edge"])

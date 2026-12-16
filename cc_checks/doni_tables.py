@@ -6,9 +6,9 @@ imported, because doni is an application with pydantic and openstacksdk
 dependencies, and this check must run on a bare instance with only the
 Python standard library.
 
-Everything else in cc_checks uses these tables only through the functions
+Everything else in cc_checks uses these tables only through the public names
 below. If doni becomes an importable library, replace this file's contents
-with imports and keep the function names.
+with imports and keep the names.
 """
 
 import datetime
@@ -75,6 +75,10 @@ _GPU_MODEL_NAMES = {
 _FPGA_IDS = {
     ("10ee", "903f", "028000"),  # Xilinx Alveo U280
 }
+
+# Node types whose GPUs are attached through a PCIe fabric for each lease
+# (Liqid, GigaIO), so their GPU count can change. Not from doni.
+COMPOSABLE_NODE_TYPES = {"compute_liqid", "compute_gigaio"}
 
 # KnownPciClassEnum: the first byte of the PCI class code.
 _DISPLAY_CLASS = "03"

@@ -6,10 +6,10 @@ facts from gather.py instead of an inspection report. The result is a node in
 the same format and with the same JSON formatting as a file in the
 reference-repository, so the two can be compared with plain `diff`.
 
-Where the running OS cannot see what the inspection ramdisk saw, the nearest
-measurement is used: without root there is no DMI table, so sockets come from
-CPU topology and memory from the kernel's memory blocks. The facts say which
-source was used, and compare.py takes that into account.
+Where the running OS cannot see what the inspection ramdisk saw, the field is
+left out, and compare.py reports it as not measured. The exception is sockets
+and threads: without root there is no DMI table, but CPU topology gives the
+same counts.
 
 Fields that describe scheduling rather than hardware (node_name, node_type,
 placement, lease_mode) come from Blazar, not from the machine. They are copied
@@ -57,16 +57,6 @@ def lscpu_caches(output):
     return caches
 
 
-def exact_caches(caches_sys):
-    """Exact cache sizes from /sys text such as "48K", for when lscpu is missing."""
-    caches = {}
-    for key, text in (caches_sys or {}).items():
-        size = doni_tables.human_bytes((text or "").replace("K", " KiB").replace("M", " MiB"))
-        if size is not None:
-            caches[key] = size
-    return caches
-
-
 def model_speed_hz(model_name):
     """The rated speed in a model name such as "... CPU @ 2.60GHz", in Hz."""
     found = re.search(r"@\s*([\d.]+)\s*GHz", model_name or "")
@@ -86,7 +76,7 @@ def architecture(cpu):
 def processor(cpu):
     sockets = cpu.get("dmi_sockets") or []
     first = sockets[0] if sockets else {}
-    caches = lscpu_caches(cpu.get("lscpu")) or exact_caches(cpu.get("caches_sys"))
+    caches = lscpu_caches(cpu.get("lscpu"))
     model = first.get("version") or cpu.get("model_name")
     vendor = first.get("manufacturer") or cpu.get("vendor_id")
     return {
@@ -102,13 +92,9 @@ def processor(cpu):
     }
 
 
-def ram_size(memory):
-    """Installed memory: the DIMM total from DMI as root, else what the kernel has online."""
-    return memory.get("dmi_total") or memory.get("online_bytes") or memory.get("memtotal_bytes")
-
-
 def main_memory(memory):
-    size = ram_size(memory)
+    """Installed memory: the DIMM total, which only DMI (root) gives."""
+    size = memory.get("dmi_total")
     if not size:
         return None
     return {"humanized_ram_size": "%d GiB" % (size // 2**30), "ram_size": size}
@@ -120,7 +106,7 @@ def main_memory(memory):
 
 
 def network_adapter(port):
-    """One port as a record entry. doni records only ports with link (see below)."""
+    """One port as a record entry."""
     if port.get("max_supported_mbps"):
         rate = port["max_supported_mbps"] * 10**6  # lshw's capacity: the fastest supported mode
     elif port.get("speed_mbps"):
@@ -140,9 +126,15 @@ def network_adapter(port):
 
 
 def network_adapters(ports):
-    """Ports with a MAC and link, sorted by MAC, as find_network_adapters() does."""
+    """Ports with a MAC, sorted by MAC, as find_network_adapters() does.
+
+    doni keeps only ports that had link during inspection. Here every port is
+    kept and its link goes in "enabled", so a lost link shows as enabled false
+    rather than as a missing port. A port nobody configured is down, its link
+    unknown, and it has no "enabled".
+    """
     recorded = [network_adapter(port) for port in ports
-                if port.get("mac") and port.get("link") is True and not port.get("virtual_function")]
+                if port.get("mac") and not port.get("virtual_function")]
     return sorted(recorded, key=lambda nic: nic["mac"])
 
 
